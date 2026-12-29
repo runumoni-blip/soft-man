@@ -19666,18 +19666,28 @@ function liftDoors(open,label){
 const castOf=()=>[...new Set(waves.flatMap((w,i)=>w.map((d,j)=>castKey(waves.slice(0,i).reduce((k,q)=>k+q.length,0)+j,d[2]))))];
 // Pictures go to the graphics card before anybody is seen, so nobody shows up as a shadow first.
 function upload(){for(const t of texCache.values())if(t.image&&!t.userData.up){t.userData.up=true;renderer.initTexture(t)}}
+// One picture of the whole floor while the doors are shut: afterwards every shape is on the graphics card,
+// and no room makes the game stop when it first comes into view.
+function settleIn(){
+ const all=[],hid=[];
+ for(const r of rooms){if(!r.g.visible){r.g.visible=true;hid.push(r.g)}r.g.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;all.push(o)}})}
+ camera.updateMatrixWorld(true);renderFrame();
+ for(const o of all)o.frustumCulled=true;for(const g of hid)g.visible=false
+}
 function ride(to,then){
  if(riding)return;
- if(officeRun===to&&officeLit===to&&loading===loaded){floorNo=to;then();return}
+ const here=officeRun===to&&officeLit===to,missing=()=>castOf().filter(k=>!men.has(k)).map(k=>()=>man(k));
+ if(here&&loading===loaded&&!missing().length){floorNo=to;then();return}
  riding=1;clearControls();showSign(''+officeRun);liftDoors(false,'LEVEL '+num(to));liftSound(false);
- const steps=[()=>{clearWorld();floorNo=to;assembleFloor(to)},()=>{lightFloor();for(const k of castOf())man(k)},()=>lightRooms(1),()=>{lightRooms(1);showSign(''+to,false)}];
- const rest=()=>whenLoaded(async()=>{upload();then();acc=0;await warmUp(12000);draw();draw();requestAnimationFrame(()=>{liftSound(true);liftDoors(true);riding=2;setTimeout(()=>{riding=0;acc=0},420);setTimeout(()=>{if(!riding)$('lift').hidden=true},1500)})});
+ // everybody who works on this floor is unpacked now, one per frame, so that no room makes the game stop for a moment later
+ const steps=here?missing():[()=>{clearWorld();floorNo=to;assembleFloor(to)},()=>{lightFloor();steps.push(...missing(),()=>lightRooms(1),()=>{lightRooms(1);showSign(''+to,false)})}];
+ const rest=()=>whenLoaded(async()=>{upload();then();acc=0;await warmUp(12000);settleIn();draw();requestAnimationFrame(()=>{liftSound(true);liftDoors(true);riding=2;setTimeout(()=>{riding=0;acc=0},420);setTimeout(()=>{if(!riding)$('lift').hidden=true},1500)})});
  const next=()=>{const f=steps.shift();if(!f)return rest();f();requestAnimationFrame(()=>setTimeout(next,0))};
  setTimeout(next,640)
 }
 // First start: the doors were drawn by the page itself and open on the finished lobby.
 function firstRide(){
- upload();draw();requestAnimationFrame(()=>{liftDoors(true);setTimeout(()=>{if(!riding)$('lift').hidden=true},1500)});
+ upload();settleIn();draw();requestAnimationFrame(()=>{liftDoors(true);setTimeout(()=>{if(!riding)$('lift').hidden=true},1500)});
  // the people of the first office are unpacked one by one while the menu is on show
  const keys=castOf(),next=()=>{const k=keys.shift();if(!k||mode!=='title'){whenLoaded(upload);return}man(k);setTimeout(next,60)};setTimeout(next,1300)
 }
